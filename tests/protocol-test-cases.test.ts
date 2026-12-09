@@ -66,8 +66,9 @@ function toCaseShape(response: CreateCheckResponse): unknown {
       checksum: bundle.checksum ?? null,
       customProperties: bundle.customProperties ?? null,
       id: bundle.id,
+      legacyUrl: bundle.legacyUrl ?? null,
       signature: bundle.signature ?? null,
-      url: bundle.url,
+      url: bundle.url ?? null,
       urlTemplate: bundle.urlTemplate ?? null,
     },
   };

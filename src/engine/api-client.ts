@@ -57,11 +57,15 @@ export interface CreateCheckResponseBundle {
   checksum?: string;
   customProperties?: { [key: string]: string };
   id: string;
+  /**
+   * The plain address of a bundle that Capawesome Cloud hosts.
+   */
+  legacyUrl?: string;
   signature?: string;
   /**
-   * The plain address of the bundle: `url`, or else `legacyUrl`.
+   * The address of a self-hosted bundle.
    */
-  url: string;
+  url?: string;
   urlTemplate?: string;
 }
 
@@ -338,14 +342,13 @@ export class CloudApiClient {
     const artifactType = getNonEmptyString(record, 'artifactType');
     const checksum = getNonEmptyString(record, 'checksum');
     const id = getNonEmptyString(record, 'id');
-    const url =
-      getNonEmptyString(record, 'url') ??
-      getNonEmptyString(record, 'legacyUrl');
+    const legacyUrl = getNonEmptyString(record, 'legacyUrl');
+    const url = getNonEmptyString(record, 'url');
     const urlTemplate = getNonEmptyString(record, 'urlTemplate');
     if (
       (artifactType !== 'manifest' && artifactType !== 'zip') ||
       id === null ||
-      url === null
+      (url === null && legacyUrl === null)
     ) {
       return null;
     }
@@ -360,8 +363,9 @@ export class CloudApiClient {
       checksum: checksum ?? undefined,
       customProperties: parseCustomProperties(record.customProperties),
       id,
+      legacyUrl: legacyUrl ?? undefined,
       signature: getNonEmptyString(record, 'signature') ?? undefined,
-      url,
+      url: url ?? undefined,
       urlTemplate: urlTemplate ?? undefined,
     };
   }

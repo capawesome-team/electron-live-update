@@ -28,7 +28,7 @@ export enum ErrorCode {
    */
   RequestFailed = 'REQUEST_FAILED',
   /**
-   * A sync operation is already in progress.
+   * A sync or a download of the latest bundle is already in progress.
    *
    * @since 0.1.0
    */

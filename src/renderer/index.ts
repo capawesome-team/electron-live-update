@@ -2,6 +2,8 @@ import type {
   DeleteBundleOptions,
   DownloadBundleOptions,
   DownloadBundleProgressListener,
+  DownloadLatestBundleOptions,
+  DownloadLatestBundleResult,
   FetchChannelsOptions,
   FetchChannelsResult,
   FetchLatestBundleOptions,
@@ -71,6 +73,12 @@ class LiveUpdateClient implements LiveUpdateApi {
 
   public downloadBundle(options: DownloadBundleOptions): Promise<void> {
     return invoke('downloadBundle', options);
+  }
+
+  public downloadLatestBundle(
+    options?: DownloadLatestBundleOptions,
+  ): Promise<DownloadLatestBundleResult> {
+    return invoke('downloadLatestBundle', options);
   }
 
   public fetchChannels(

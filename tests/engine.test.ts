@@ -265,6 +265,41 @@ describe('LiveUpdateEngine', () => {
     });
   });
 
+  describe('downloadLatestBundle', () => {
+    it('downloads the latest bundle and does not set it as the next bundle', async () => {
+      const engine = createEngine();
+      await engine.initialize();
+      await serveBundleZip('1.1.0');
+      serveAvailableBundle('1.1.0', {
+        customProperties: { key: 'value' },
+        legacyUrl: `${server.origin}/download/1.1.0.zip`,
+        url: undefined,
+      });
+      const nextBundleSetEvents: NextBundleSetEvent[] = [];
+      engine.on('nextBundleSet', event => nextBundleSetEvents.push(event));
+      expect(await engine.downloadLatestBundle()).toEqual({
+        bundleId: '1.1.0',
+        customProperties: { key: 'value' },
+      });
+      expect((await engine.getDownloadedBundles()).bundleIds).toEqual([
+        '1.1.0',
+      ]);
+      expect((await engine.getNextBundle()).bundleId).toBeNull();
+      expect(nextBundleSetEvents).toEqual([]);
+    });
+
+    it('rejects a sync while it runs', async () => {
+      const engine = createEngine({ httpTimeout: 500 });
+      await engine.initialize();
+      serveCheckResponse(() => null);
+      const download = engine.downloadLatestBundle().catch(() => undefined);
+      await expect(engine.sync()).rejects.toMatchObject({
+        code: ErrorCode.SyncInProgress,
+      });
+      await download;
+    });
+  });
+
   describe('sync', () => {
     it('downloads the latest bundle and sets it as the next bundle', async () => {
       const engine = createEngine();
@@ -316,7 +351,7 @@ describe('LiveUpdateEngine', () => {
       expect((await engine.getDownloadedBundles()).bundleIds).toEqual([]);
     });
 
-    it('fetchLatestBundle returns the bundle of an up to date answer with its plain address', async () => {
+    it('fetchLatestBundle returns the bundle of an up to date answer', async () => {
       const engine = createEngine();
       await engine.initialize();
       serveCheckResponse({
@@ -334,7 +369,33 @@ describe('LiveUpdateEngine', () => {
       });
       expect(await engine.fetchLatestBundle()).toMatchObject({
         bundleId: '1.1.0',
-        downloadUrl: 'https://legacy.example.com/bundles/1.1.0.zip',
+      });
+    });
+
+    it('fetchLatestBundle hands out the download fields only for a self-hosted bundle', async () => {
+      const engine = createEngine();
+      await engine.initialize();
+      const checksum = 'a'.repeat(64);
+      const signature = 'c2lnbmF0dXJl';
+      serveAvailableBundle('1.1.0', { checksum, signature });
+      expect(await engine.fetchLatestBundle()).toEqual({
+        artifactType: 'zip',
+        bundleId: '1.1.0',
+        channel: 'production',
+        checksum,
+        downloadUrl: `${server.origin}/download/1.1.0.zip`,
+        signature,
+      });
+      serveAvailableBundle('1.1.0', {
+        checksum,
+        legacyUrl: 'https://legacy.example.com/bundles/1.1.0.zip',
+        signature,
+        url: undefined,
+        urlTemplate: 'https://files.example.com/{checksum}',
+      });
+      expect(await engine.fetchLatestBundle()).toEqual({
+        bundleId: '1.1.0',
+        channel: 'production',
       });
     });
 
