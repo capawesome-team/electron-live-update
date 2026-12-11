@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/capawesome-team/electron-live-update/compare/v0.3.1...v0.4.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* `fetchLatestBundle()` returns `artifactType`, `checksum`, `downloadUrl` and `signature` only for self-hosted bundles. Use `downloadLatestBundle()` to download a bundle that is hosted on Capawesome Cloud.
+
+### Features
+
+* add `downloadLatestBundle` ([#16](https://github.com/capawesome-team/electron-live-update/issues/16)) ([4af2c54](https://github.com/capawesome-team/electron-live-update/commit/4af2c54f9b551be7cbbb9432479609b4f7d39cca))
+
 ## [0.3.1](https://github.com/capawesome-team/electron-live-update/compare/v0.3.0...v0.3.1) (2026-11-25)
 
 
