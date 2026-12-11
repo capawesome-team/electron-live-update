@@ -15,6 +15,8 @@ import type {
   DeleteBundleOptions,
   DownloadBundleOptions,
   DownloadBundleProgressListener,
+  DownloadLatestBundleOptions,
+  DownloadLatestBundleResult,
   FetchChannelsOptions,
   FetchChannelsResult,
   FetchLatestBundleOptions,
@@ -226,6 +228,13 @@ class ElectronLiveUpdateHost implements LiveUpdateHost {
   public async downloadBundle(options: DownloadBundleOptions): Promise<void> {
     await this.initialization;
     return this.engine.downloadBundle(options);
+  }
+
+  public async downloadLatestBundle(
+    options?: DownloadLatestBundleOptions,
+  ): Promise<DownloadLatestBundleResult> {
+    await this.initialization;
+    return this.engine.downloadLatestBundle(options);
   }
 
   public async deleteBundle(options: DeleteBundleOptions): Promise<void> {
@@ -483,6 +492,10 @@ class ElectronLiveUpdateHost implements LiveUpdateHost {
         return this.deleteBundle(options as DeleteBundleOptions);
       case 'downloadBundle':
         return this.downloadBundle(options as DownloadBundleOptions);
+      case 'downloadLatestBundle':
+        return this.downloadLatestBundle(
+          options as DownloadLatestBundleOptions | undefined,
+        );
       case 'fetchChannels':
         return this.fetchChannels(options as FetchChannelsOptions | undefined);
       case 'fetchLatestBundle':

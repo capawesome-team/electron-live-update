@@ -17,6 +17,7 @@ export const IPC_METHODS = [
   'clearBlockedBundles',
   'deleteBundle',
   'downloadBundle',
+  'downloadLatestBundle',
   'fetchChannels',
   'fetchLatestBundle',
   'getBlockedBundles',
