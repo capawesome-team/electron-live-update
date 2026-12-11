@@ -547,9 +547,8 @@ export class LiveUpdateEngine {
     }
     this.syncInProgress = true;
     try {
-      const { bundleId, customProperties } = await this.downloadOfferedBundle(
-        options?.channel,
-      );
+      const { bundleId, customProperties } =
+        await this.fetchCheckAndDownloadLatestBundle(options?.channel);
       if (bundleId === null) {
         return { nextBundleId: null };
       }
@@ -662,7 +661,7 @@ export class LiveUpdateEngine {
     }
     this.syncInProgress = true;
     try {
-      return await this.downloadOfferedBundle(options?.channel);
+      return await this.fetchCheckAndDownloadLatestBundle(options?.channel);
     } finally {
       this.syncInProgress = false;
     }
@@ -1042,7 +1041,7 @@ export class LiveUpdateEngine {
     }
   }
 
-  private async downloadOfferedBundle(
+  private async fetchCheckAndDownloadLatestBundle(
     channel?: string,
   ): Promise<DownloadLatestBundleResult> {
     const response = await this.fetchCheck(channel);
