@@ -676,8 +676,9 @@ export interface LiveUpdateApi {
   /**
    * Download a bundle from a URL.
    *
-   * Use this method for a self-hosted bundle. To download the latest bundle
-   * that is hosted on Capawesome Cloud, use `downloadLatestBundle(...)`.
+   * Use this method if you pass the address of the bundle yourself, for example
+   * for a self-hosted bundle. To download the latest bundle of a channel,
+   * use `downloadLatestBundle(...)`.
    *
    * @since 0.1.0
    */
