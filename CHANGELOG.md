@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/capawesome-team/electron-live-update/compare/v0.4.0...v0.4.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* do not download a bundle again after its signature failed with the same public key ([#21](https://github.com/capawesome-team/electron-live-update/issues/21)) ([dd3ecc3](https://github.com/capawesome-team/electron-live-update/commit/dd3ecc35c4ad5e3f7673a83201f4996d0fddccf8))
+
 ## [0.4.0](https://github.com/capawesome-team/electron-live-update/compare/v0.3.1...v0.4.0) (2026-12-11)
 
 
