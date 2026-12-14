@@ -47,7 +47,7 @@ import { ErrorCode, LiveUpdateError, toLiveUpdateError } from './errors';
 import {
   FailureReason,
   StateFile,
-  type SignatureFailure,
+  type SignatureVerificationFailure,
   type UpdateFailure,
 } from './state-file';
 import {
@@ -1065,7 +1065,7 @@ export class LiveUpdateEngine {
     }
     assertSupportedArtifactType(bundle);
     if (!(await this.store.has(bundle.id))) {
-      if (this.isSignatureFailureRecorded(bundle.id)) {
+      if (this.isSignatureVerificationFailureRecorded(bundle.id)) {
         this.logger.warn(
           `Bundle '${bundle.id}' failed the signature verification with this public key before and will not be downloaded.`,
         );
@@ -1088,7 +1088,7 @@ export class LiveUpdateEngine {
           error instanceof LiveUpdateError &&
           error.message === ERROR_SIGNATURE_VERIFICATION_FAILED
         ) {
-          await this.recordSignatureFailure(bundle.id);
+          await this.recordSignatureVerificationFailure(bundle.id);
         }
         throw error;
       }
@@ -1173,15 +1173,17 @@ export class LiveUpdateEngine {
     });
   }
 
-  private isSignatureFailureRecorded(bundleId: string): boolean {
-    const failure = this.stateFile.get().signatureFailure;
+  private isSignatureVerificationFailureRecorded(bundleId: string): boolean {
+    const failure = this.stateFile.get().signatureVerificationFailure;
     return (
       failure?.bundleId === bundleId && failure.publicKey === this.publicKey
     );
   }
 
-  private async recordSignatureFailure(bundleId: string): Promise<void> {
-    await this.trySetSignatureFailure({
+  private async recordSignatureVerificationFailure(
+    bundleId: string,
+  ): Promise<void> {
+    await this.trySetSignatureVerificationFailure({
       bundleId,
       // The signature is verified only with a public key.
       publicKey: this.publicKey as string,
@@ -1192,12 +1194,12 @@ export class LiveUpdateEngine {
    * A failure that cannot be stored is only logged, so that it never
    * hides the error of the update itself.
    */
-  private async trySetSignatureFailure(
-    failure: SignatureFailure,
+  private async trySetSignatureVerificationFailure(
+    failure: SignatureVerificationFailure,
   ): Promise<void> {
     try {
       await this.stateFile.update(s => {
-        s.signatureFailure = failure;
+        s.signatureVerificationFailure = failure;
       });
     } catch (error) {
       this.logger.warn(

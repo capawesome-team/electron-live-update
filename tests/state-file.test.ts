@@ -127,7 +127,7 @@ describe('StateFile', () => {
     expect(stateFile.get()).toEqual({
       ...stateOfRelease020,
       pendingFailure: null,
-      signatureFailure: null,
+      signatureVerificationFailure: null,
     });
   });
 });
