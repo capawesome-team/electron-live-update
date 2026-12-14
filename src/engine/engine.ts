@@ -44,7 +44,12 @@ import type {
 } from './definitions';
 import { downloadFile, downloadFileWithoutCompression } from './download';
 import { ErrorCode, LiveUpdateError, toLiveUpdateError } from './errors';
-import { FailureReason, StateFile, type UpdateFailure } from './state-file';
+import {
+  FailureReason,
+  StateFile,
+  type SignatureFailure,
+  type UpdateFailure,
+} from './state-file';
 import {
   ERROR_CHECKSUM_MISMATCH,
   ERROR_PUBLIC_KEY_INVALID,
@@ -1060,14 +1065,33 @@ export class LiveUpdateEngine {
     }
     assertSupportedArtifactType(bundle);
     if (!(await this.store.has(bundle.id))) {
-      await this.downloadBundleAndRecordFailure({
-        bundleId: bundle.id,
-        checksum: bundle.checksum,
-        signature: bundle.signature,
-        // The parser keeps only a bundle with `url` or `legacyUrl`.
-        url: bundle.url ?? (bundle.legacyUrl as string),
-        urlTemplate: bundle.urlTemplate,
-      });
+      if (this.isSignatureFailureRecorded(bundle.id)) {
+        this.logger.warn(
+          `Bundle '${bundle.id}' failed the signature verification with this public key before and will not be downloaded.`,
+        );
+        throw new LiveUpdateError(ERROR_SIGNATURE_VERIFICATION_FAILED);
+      }
+      try {
+        await this.downloadBundleAndRecordFailure({
+          bundleId: bundle.id,
+          checksum: bundle.checksum,
+          signature: bundle.signature,
+          // The parser keeps only a bundle with `url` or `legacyUrl`.
+          url: bundle.url ?? (bundle.legacyUrl as string),
+          urlTemplate: bundle.urlTemplate,
+        });
+      } catch (error) {
+        // Only a bundle with a URL template is checked against its checksum
+        // before its signature. So only then the bytes cannot be the cause.
+        if (
+          bundle.urlTemplate !== undefined &&
+          error instanceof LiveUpdateError &&
+          error.message === ERROR_SIGNATURE_VERIFICATION_FAILED
+        ) {
+          await this.recordSignatureFailure(bundle.id);
+        }
+        throw error;
+      }
     }
     return { bundleId: bundle.id, customProperties: bundle.customProperties };
   }
@@ -1080,6 +1104,7 @@ export class LiveUpdateEngine {
     bundle: DownloadableBundle,
   ): Promise<void> {
     try {
+      this.assertSignatureCanBeChecked(bundle);
       await this.downloadBundleInternal(bundle);
     } catch (error) {
       const appId = this.getAppId();
@@ -1092,6 +1117,21 @@ export class LiveUpdateEngine {
         });
       }
       throw error;
+    }
+  }
+
+  /**
+   * Only a bundle with a URL template is known to have no signature
+   * before the download. Any other bundle can get one from the response
+   * headers.
+   */
+  private assertSignatureCanBeChecked(bundle: DownloadableBundle): void {
+    if (
+      this.publicKey &&
+      bundle.urlTemplate !== undefined &&
+      bundle.signature === undefined
+    ) {
+      throw new LiveUpdateError(ERROR_SIGNATURE_MISSING);
     }
   }
 
@@ -1131,6 +1171,39 @@ export class LiveUpdateEngine {
     await this.stateFile.update(s => {
       s.pendingFailure = null;
     });
+  }
+
+  private isSignatureFailureRecorded(bundleId: string): boolean {
+    const failure = this.stateFile.get().signatureFailure;
+    return (
+      failure?.bundleId === bundleId && failure.publicKey === this.publicKey
+    );
+  }
+
+  private async recordSignatureFailure(bundleId: string): Promise<void> {
+    await this.trySetSignatureFailure({
+      bundleId,
+      // The signature is verified only with a public key.
+      publicKey: this.publicKey as string,
+    });
+  }
+
+  /**
+   * A failure that cannot be stored is only logged, so that it never
+   * hides the error of the update itself.
+   */
+  private async trySetSignatureFailure(
+    failure: SignatureFailure,
+  ): Promise<void> {
+    try {
+      await this.stateFile.update(s => {
+        s.signatureFailure = failure;
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to record the failed signature verification: ${toLiveUpdateError(error).message}`,
+      );
+    }
   }
 
   private async downloadBundleInternal(
