@@ -476,6 +476,105 @@ describe('LiveUpdateEngine', () => {
       expect((await readState()).pendingFailure).toBeNull();
     });
 
+    it('does not download a bundle with a URL template again after its signature failed with the same public key', async () => {
+      const { privateKeyPem, publicKeyPem } = generateRsaKeyPair();
+      const wrongKeyPair = generateRsaKeyPair();
+      const zip = await buildZip(createDefaultBundleEntries('1.1.0'));
+      const checksum = createHash('sha256').update(zip).digest('hex');
+      server.route(`/files/${checksum}`, { body: zip });
+      serveAvailableBundle('1.1.0', {
+        checksum,
+        signature: signBytes(zip, privateKeyPem),
+        urlTemplate: `${server.origin}/files/{checksum}`,
+      });
+      const getFileRequestCount = () =>
+        server.requests.filter(
+          request => request.url.pathname === `/files/${checksum}`,
+        ).length;
+      const engine = createEngine({ publicKey: wrongKeyPair.publicKeyPem });
+      await engine.initialize();
+      await expect(engine.sync()).rejects.toMatchObject({
+        message: 'Signature verification failed.',
+      });
+      const restartedEngine = createEngine({
+        publicKey: wrongKeyPair.publicKeyPem,
+      });
+      await restartedEngine.initialize();
+      await expect(restartedEngine.sync()).rejects.toMatchObject({
+        message: 'Signature verification failed.',
+      });
+      expect(getFileRequestCount()).toBe(1);
+      expect((await readState()).pendingFailure).toBeNull();
+      const engineWithOtherKey = createEngine({ publicKey: publicKeyPem });
+      await engineWithOtherKey.initialize();
+      expect(await engineWithOtherKey.sync()).toEqual({
+        nextBundleId: '1.1.0',
+      });
+      expect(getFileRequestCount()).toBe(2);
+    });
+
+    it('downloads a bundle without a URL template again after its signature failed', async () => {
+      const { privateKeyPem } = generateRsaKeyPair();
+      const wrongKeyPair = generateRsaKeyPair();
+      const engine = createEngine({ publicKey: wrongKeyPair.publicKeyPem });
+      await engine.initialize();
+      const zip = await serveBundleZip('1.1.0');
+      serveAvailableBundle('1.1.0', {
+        signature: signBytes(zip, privateKeyPem),
+      });
+      await expect(engine.sync()).rejects.toMatchObject({
+        message: 'Signature verification failed.',
+      });
+      await expect(engine.sync()).rejects.toMatchObject({
+        message: 'Signature verification failed.',
+      });
+      expect(
+        server.requests.filter(
+          request => request.url.pathname === '/download/1.1.0.zip',
+        ),
+      ).toHaveLength(2);
+    });
+
+    it('rejects a bundle with a URL template and without a signature before the download', async () => {
+      const { publicKeyPem } = generateRsaKeyPair();
+      const engine = createEngine({ publicKey: publicKeyPem });
+      await engine.initialize();
+      const zip = await buildZip(createDefaultBundleEntries('1.1.0'));
+      const checksum = createHash('sha256').update(zip).digest('hex');
+      server.route(`/files/${checksum}`, { body: zip });
+      serveAvailableBundle('1.1.0', {
+        checksum,
+        urlTemplate: `${server.origin}/files/{checksum}`,
+      });
+      await expect(engine.sync()).rejects.toMatchObject({
+        message: 'Bundle does not contain a signature.',
+      });
+      expect(
+        server.requests.map(request => request.url.pathname),
+      ).not.toContain(`/files/${checksum}`);
+      expect((await readState()).pendingFailure).toEqual({
+        appId: 'app-123',
+        bundleId: '1.1.0',
+        reason: 'signature_verification_failed',
+      });
+    });
+
+    it('downloads a bundle with a URL template and without a signature when no public key is configured', async () => {
+      const engine = createEngine();
+      await engine.initialize();
+      const zip = await buildZip(createDefaultBundleEntries('1.1.0'));
+      const checksum = createHash('sha256').update(zip).digest('hex');
+      server.route(`/files/${checksum}`, { body: zip });
+      serveAvailableBundle('1.1.0', {
+        checksum,
+        urlTemplate: `${server.origin}/files/{checksum}`,
+      });
+      expect(await engine.sync()).toEqual({ nextBundleId: '1.1.0' });
+      expect(server.requests.map(request => request.url.pathname)).toContain(
+        `/files/${checksum}`,
+      );
+    });
+
     it('returns null when the latest bundle is the current bundle', async () => {
       const engine = createEngine();
       await engine.initialize();

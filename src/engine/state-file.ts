@@ -68,6 +68,15 @@ export interface UpdateFailure {
   reason: FailureReason;
 }
 
+/**
+ * A bundle that failed the signature verification, with the public key
+ * it was verified with.
+ */
+export interface SignatureVerificationFailure {
+  bundleId: string;
+  publicKey: string;
+}
+
 export interface PersistedState {
   /**
    * The app ID set via `setConfig()`. Overrides the configured app ID.
@@ -90,6 +99,11 @@ export interface PersistedState {
    */
   pendingFailure: UpdateFailure | null;
   previousBundleId: string | null;
+  /**
+   * The last bundle that failed the signature verification. It is not
+   * downloaded again with the same public key.
+   */
+  signatureVerificationFailure: SignatureVerificationFailure | null;
 }
 
 const STATE_FILE_NAME = 'state.json';
@@ -108,6 +122,7 @@ function createDefaultState(): PersistedState {
     pendingBoot: null,
     pendingFailure: null,
     previousBundleId: null,
+    signatureVerificationFailure: null,
   };
 }
 
@@ -127,6 +142,22 @@ function normalizeUpdateFailure(raw: unknown): UpdateFailure | null {
     return null;
   }
   return { appId: record.appId, bundleId: record.bundleId, reason };
+}
+
+function normalizeSignatureVerificationFailure(
+  raw: unknown,
+): SignatureVerificationFailure | null {
+  if (typeof raw !== 'object' || raw === null) {
+    return null;
+  }
+  const record = raw as Record<string, unknown>;
+  if (
+    typeof record.bundleId !== 'string' ||
+    typeof record.publicKey !== 'string'
+  ) {
+    return null;
+  }
+  return { bundleId: record.bundleId, publicKey: record.publicKey };
 }
 
 function normalizeState(raw: unknown): PersistedState {
@@ -200,6 +231,9 @@ function normalizeState(raw: unknown): PersistedState {
   if (typeof record.previousBundleId === 'string') {
     state.previousBundleId = record.previousBundleId;
   }
+  state.signatureVerificationFailure = normalizeSignatureVerificationFailure(
+    record.signatureVerificationFailure,
+  );
   return state;
 }
 
