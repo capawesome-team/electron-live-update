@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/capawesome-team/electron-live-update/compare/v0.4.1...v0.4.2) (2026-12-28)
+
+
+### Features
+
+* download a file again after a lost connection or a server error ([#24](https://github.com/capawesome-team/electron-live-update/issues/24)) ([bdd2faa](https://github.com/capawesome-team/electron-live-update/commit/bdd2faae470d33c64c5358b78ddf541bb3e5375d))
+
 ## [0.4.1](https://github.com/capawesome-team/electron-live-update/compare/v0.4.0...v0.4.1) (2026-12-14)
 
 
