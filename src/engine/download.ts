@@ -11,7 +11,7 @@ import {
 } from './errors';
 
 const LOCALHOST_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
-const RETRY_DELAYS_MS = [500, 1000];
+const RETRY_DELAYS_MS = [1000, 3000];
 
 /**
  * Whether the hostname refers to the local machine. Plain HTTP is
