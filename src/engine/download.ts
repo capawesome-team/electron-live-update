@@ -1,10 +1,17 @@
 import { createWriteStream } from 'node:fs';
 import { Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 
-import { ErrorCode, LiveUpdateError, toRequestError } from './errors';
+import {
+  ErrorCode,
+  LiveUpdateError,
+  isTimeoutError,
+  toRequestError,
+} from './errors';
 
 const LOCALHOST_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
+const RETRY_DELAYS_MS = [500, 1000];
 
 /**
  * Whether the hostname refers to the local machine. Plain HTTP is
@@ -87,15 +94,65 @@ export async function downloadFileWithoutCompression(
   });
 }
 
-/**
- * `httpTimeout` is an idle timeout: it limits the wait for the
- * response headers and for every body chunk, not the total transfer.
- */
 async function downloadFileWithHeaders(
   options: DownloadFileOptions,
   { requestHeaders }: { requestHeaders: Record<string, string> },
 ): Promise<Headers> {
-  const url = assertSecureUrl(options.url);
+  assertSecureUrl(options.url);
+  let response: Response;
+  try {
+    response = await retryDownload(() =>
+      downloadFileOnce(options, { requestHeaders }),
+    );
+  } catch (error) {
+    throw toRequestError(error);
+  }
+  if (!response.ok || !response.body) {
+    throw new LiveUpdateError(
+      'Bundle could not be downloaded.',
+      ErrorCode.RequestFailed,
+    );
+  }
+  return response.headers;
+}
+
+/**
+ * Starts the download again from zero when it failed for a reason that
+ * can pass: a lost connection or a server error.
+ */
+async function retryDownload(
+  download: () => Promise<Response>,
+): Promise<Response> {
+  for (const delayMs of RETRY_DELAYS_MS) {
+    try {
+      const response = await download();
+      if (response.status < 500) {
+        return response;
+      }
+    } catch (error) {
+      if (isTimeoutError(error) || isDiskFull(error)) {
+        throw error;
+      }
+    }
+    await sleep(delayMs);
+  }
+  return download();
+}
+
+function isDiskFull(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOSPC';
+}
+
+/**
+ * Writes the file only for a successful response.
+ *
+ * `httpTimeout` is an idle timeout: it limits the wait for the
+ * response headers and for every body chunk, not the total transfer.
+ */
+async function downloadFileOnce(
+  options: DownloadFileOptions,
+  { requestHeaders }: { requestHeaders: Record<string, string> },
+): Promise<Response> {
   const controller = new AbortController();
   let idleTimer: NodeJS.Timeout | undefined;
   const resetIdleTimer = () => {
@@ -110,20 +167,13 @@ async function downloadFileWithHeaders(
   };
   resetIdleTimer();
   try {
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        headers: requestHeaders,
-        signal: controller.signal,
-      });
-    } catch (error) {
-      throw toRequestError(error);
-    }
+    const response = await fetch(options.url, {
+      headers: requestHeaders,
+      signal: controller.signal,
+    });
     if (!response.ok || !response.body) {
-      throw new LiveUpdateError(
-        'Bundle could not be downloaded.',
-        ErrorCode.RequestFailed,
-      );
+      await response.body?.cancel();
+      return response;
     }
     const totalBytes = Number(response.headers.get('content-length')) || 0;
     let downloadedBytes = 0;
@@ -134,28 +184,24 @@ async function downloadFileWithHeaders(
         callback();
       },
     });
-    try {
-      // Consume the body once, teeing progress accounting off the file write.
-      const reader = response.body.getReader();
-      const fileStream = createWriteStream(options.destinationPath);
-      await pipeline(async function* () {
-        for (;;) {
-          resetIdleTimer();
-          const { done, value } = await reader.read();
-          if (done) {
-            break;
-          }
-          const chunk = Buffer.from(value);
-          await new Promise<void>((resolve, reject) =>
-            progress.write(chunk, error => (error ? reject(error) : resolve())),
-          );
-          yield chunk;
+    // Consume the body once, teeing progress accounting off the file write.
+    const reader = response.body.getReader();
+    const fileStream = createWriteStream(options.destinationPath);
+    await pipeline(async function* () {
+      for (;;) {
+        resetIdleTimer();
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
         }
-      }, fileStream);
-    } catch (error) {
-      throw toRequestError(error);
-    }
-    return response.headers;
+        const chunk = Buffer.from(value);
+        await new Promise<void>((resolve, reject) =>
+          progress.write(chunk, error => (error ? reject(error) : resolve())),
+        );
+        yield chunk;
+      }
+    }, fileStream);
+    return response;
   } finally {
     clearTimeout(idleTimer);
   }

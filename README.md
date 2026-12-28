@@ -272,6 +272,8 @@ All options and results use the exact same shapes as the Capacitor plugin (`Sync
 
 Events are available in the main process (`liveUpdate.addListener(...)`) and forwarded to attached renderers (`LiveUpdate.addListener(...)`).
 
+A file is downloaded again from the start, up to two times, after a lost connection or a server error. The progress of `downloadBundleProgress` then goes back.
+
 #### Errors
 
 Only an error that an app can handle in code has a `code`: `BUNDLE_ALREADY_EXISTS`, `BUNDLE_NOT_FOUND`, `REQUEST_FAILED` and `SYNC_IN_PROGRESS`. Every other error has a message only, and its `code` is `undefined`.

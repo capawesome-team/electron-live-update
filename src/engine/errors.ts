@@ -96,12 +96,17 @@ function getRequestErrorMessage(error: unknown): string {
   return 'An unknown error has occurred.';
 }
 
-function isTimeoutError(error: unknown): boolean {
+export function isTimeoutError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) {
     return false;
   }
   const name = (error as { name?: string }).name;
-  if (name === 'TimeoutError' || name === 'AbortError') {
+  // Node's `fetch` gives up a connect after 10 seconds, whatever `httpTimeout` is.
+  if (
+    name === 'TimeoutError' ||
+    name === 'AbortError' ||
+    name === 'ConnectTimeoutError'
+  ) {
     return true;
   }
   const cause = (error as { cause?: unknown }).cause;
