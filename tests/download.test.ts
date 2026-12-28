@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   assertSecureUrl,
@@ -139,6 +139,30 @@ describe('downloadFile', () => {
       code: ErrorCode.RequestFailed,
       message: 'Bundle could not be downloaded.',
     });
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it('starts again after a server error and after a lost connection', async () => {
+    server.route('/bundle.zip', (_request, response) => {
+      if (server.requests.length === 1) {
+        return { body: 'unavailable', status: 503 };
+      }
+      if (server.requests.length === 2) {
+        response.setHeader('Content-Length', '8');
+        response.write('data', () => response.destroy());
+        return null;
+      }
+      return { body: 'complete' };
+    });
+    const destinationPath = join(workingDirectory, 'bundle.zip');
+    await downloadFile({
+      destinationPath,
+      httpTimeout: 5000,
+      url: `${server.origin}/bundle.zip`,
+      userAgent: USER_AGENT,
+    });
+    expect(await readFile(destinationPath, 'utf8')).toBe('complete');
+    expect(server.requests).toHaveLength(3);
   });
 
   it('fails with REQUEST_FAILED when the host cannot be reached', async () => {
@@ -200,6 +224,28 @@ describe('downloadFile', () => {
       code: ErrorCode.RequestFailed,
       message: 'Request timed out.',
     });
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it('does not start again after a connect timeout', async () => {
+    const cause = new Error('Connect Timeout Error');
+    cause.name = 'ConnectTimeoutError';
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new TypeError('fetch failed', { cause }));
+    await expect(
+      downloadFile({
+        destinationPath: join(workingDirectory, 'bundle.zip'),
+        httpTimeout: 5000,
+        url: 'https://example.com/bundle.zip',
+        userAgent: USER_AGENT,
+      }),
+    ).rejects.toMatchObject({
+      code: ErrorCode.RequestFailed,
+      message: 'Request timed out.',
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    fetchSpy.mockRestore();
   });
 
   it('rejects insecure remote URLs', async () => {
